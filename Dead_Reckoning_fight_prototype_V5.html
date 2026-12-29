@@ -1,0 +1,320 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Dead Reckoning: fight prototype</title>
+<meta name="claude:search" content="A turn-based fight tester for a fantasy survival game. Set health, gear, hunger and opponents, read each enemy's intent, spend stamina, or run many fights at once to check difficulty.">
+<style>
+:root{color-scheme:light;--bg:#eef0e9;--card:#fafbf7;--ink:#20372e;--soft:#647469;--line:#c9d2c6;--hp:#b8432f;--st:#c08a1e}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141b17;--card:#1f2923;--ink:#e4ece5;--soft:#9aab9e;--line:#38473d;--hp:#e06a54;--st:#e0ac44}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141b17;--card:#1f2923;--ink:#e4ece5;--soft:#9aab9e;--line:#38473d;--hp:#e06a54;--st:#e0ac44}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Georgia,serif}main{max-width:460px;margin:auto;padding:14px}
+h1{font-size:20px;margin:0 0 10px}.card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
+.set{display:grid;grid-template-columns:1fr 1fr;gap:6px}label{font-size:13px;color:var(--soft)}select,button{width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px}
+button{cursor:pointer;text-align:left}button:disabled{opacity:.4}button small{display:block;color:var(--soft);font-size:11px}
+.acts{display:grid;gap:10px}.row{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:4px 0}.bar i{display:block;height:100%;background:var(--hp);transition:width .4s}.st i{background:var(--st)}.run i{background:var(--soft)}
+#version{text-align:center;color:var(--soft);font-size:12px;padding:18px 0 8px;margin-top:12px;border-top:1px solid var(--line)}.foe.sel{outline:3px solid var(--ink)}.intent{font-size:13px;font-weight:bold}.dead{opacity:.4}
+.hit{animation:sh .35s}@keyframes sh{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.pop{position:absolute;right:14px;top:4px;font:bold 24px Georgia;color:var(--hp);animation:up 1s forwards}@keyframes up{to{transform:translateY(-22px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.hit,.pop{animation-duration:.01s}}
+dialog{width:min(520px,96vw);max-height:92vh;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px}dialog input:not([type=checkbox]){width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px}
+.stack{display:flex;height:16px;background:var(--line);border-radius:5px;overflow:hidden}.won{background:#3f8a5a}.fled{background:var(--st)}.lost{background:var(--hp)}.stuck{background:var(--soft)}.key{display:inline-block;width:10px;height:10px;margin:0 4px 0 8px}
+#arena.on{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;gap:6px;overflow:auto;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 6px) max(10px,calc(50% - 230px)) calc(env(safe-area-inset-bottom,0px) + 6px)}
+#arena.on>*{flex:none;margin:0}#arena.on>#foes{flex:0 1 auto;min-height:110px;overflow-y:auto;padding:3px}#arena.on>#mid{flex:1 1 0;min-height:170px;display:flex;gap:6px}#mid>div:first-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}#me{margin:0}#gear{width:146px;flex:none;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px}#gear>div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:12px;line-height:1.2}#gear small{color:var(--soft);font-size:11px}#gear svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#gear .none{border-style:dashed;color:var(--soft)}#gear .none svg{opacity:.35}#feed{flex:1 1 0;min-height:80px;overflow-y:auto;display:flex;flex-direction:column;gap:5px}#feed>*{margin:0;flex:none}#feed>[aria-live]{flex:1 0 auto}#foes .card{padding:5px 10px;margin-bottom:5px}#foes .card:last-child{margin:0}.line{display:flex;align-items:center;gap:10px;justify-content:space-between}.line .bar{flex:1}.line>b:first-child{min-width:104px}#me{padding:6px 10px}#me .line>b:first-child{min-width:24px}#me .line>span{min-width:42px;text-align:right}#arena.on .acts{gap:5px}#arena.on .row{gap:5px}#arena.on .acts button{padding:5px 8px}.top{display:flex;justify-content:space-between;gap:6px}.top button{width:auto;padding:4px 10px}
+hr{border:0;border-top:1px solid var(--line);margin:8px 0}h2{font-size:15px;margin:14px 0 4px}.after{color:var(--soft);font-size:13px}
+.army{display:flex;flex-direction:column;gap:4px;background:color-mix(in srgb,var(--hp) 12%,var(--bg));border:1px solid color-mix(in srgb,var(--hp) 45%,var(--bg));border-radius:14px;padding:6px}
+.rank{display:flex;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:4px 14px}.rank+.rank{border-top:1px dashed var(--line);padding-top:4px}.rankName{width:100%;font-size:11px;color:var(--soft)}
+.tile{display:flex;align-items:flex-start;gap:2px}.foe{position:relative;width:92px;text-align:center;border:2px solid transparent;border-radius:10px;padding:2px 3px;cursor:pointer;font-size:12px;line-height:1.2}.foe svg{width:36px;height:36px;fill:none;stroke:var(--hp);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.foe .fill{fill:color-mix(in srgb,var(--hp) 22%,var(--card))}.tile .guard svg{margin:6px 0 -6px -22px}.foe .intent{font-size:11px}.foe .bar{height:6px;margin:2px 0}
+.clash{display:flex;align-items:center;gap:8px;color:var(--soft)}.clash:before,.clash:after{content:"";flex:1;height:2px;background:var(--hp)}.clash:after{background:#5b8fbd}
+#hero{display:flex;align-items:flex-end;gap:8px}#hero>svg{width:50%;height:auto;fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+#arena.on #hero #gear{width:48%;flex:none;margin-left:auto;display:flex;flex-direction:column;gap:4px}#arena.on #hero #gear>div{flex-direction:row;justify-content:flex-start;gap:6px;text-align:left;padding:3px 8px}#hero #gear small{display:none}#hero #gear svg{width:20px;height:20px;flex:none}
+#arena.on>#foes{flex:none;min-height:0}
+.log{max-height:300px;overflow-y:auto;padding:2px 8px;line-height:1.45}.log hr{margin:5px 0}.log details{margin-top:6px;font-size:13px;color:var(--soft)}.log summary{cursor:pointer;min-height:32px}
+#arena.on .panel>button,#arena.on .preview button.quiet{text-align:center}#arena.on .preview button.quiet{background:var(--card);color:var(--ink);font-weight:normal}
+.panel{border:2px solid var(--line);border-radius:18px;padding:7px;display:flex;flex-direction:column;gap:6px}
+.preview{display:flex;align-items:center;gap:8px;min-height:58px;border-bottom:1px solid var(--line);padding-bottom:6px;font-size:13px;line-height:1.25}.preview>div{flex:1}
+#arena.on .preview button{width:auto;min-height:44px;padding:0 14px;background:var(--ink);color:var(--bg);font-weight:bold;border-radius:10px}
+.moves{display:flex;justify-content:center;gap:6px}
+#arena.on .moves button{--c:var(--hp);width:32%;min-height:52px;padding:2px;border:0;text-align:center;font-size:13px;line-height:1.15;background:color-mix(in srgb,var(--c) 24%,var(--card));clip-path:polygon(11% 0,89% 0,100% 50%,89% 100%,11% 100%,0 50%)}
+#arena.on .moves.block button{--c:#5b8fbd;clip-path:none;border-radius:8px 8px 45% 45%}#arena.on .moves.able button{--c:var(--st);clip-path:none;border-radius:999px}
+#arena.on .moves button.off{background:var(--card);color:var(--soft)}#arena.on .moves button[aria-pressed=true]{background:var(--c);color:var(--bg)}#arena.on .moves button.off[aria-pressed=true]{background:var(--line);color:var(--ink)}
+#arena.on .moves button:focus-visible{filter:brightness(1.35);text-decoration:underline}.moves small{display:block;font-size:11px;color:inherit}
+</style>
+<main><div class="card set" id="set"></div><details class="card"><summary>Settings (start a new fight to apply)</summary><div id="rules"></div><p id="saveNote"></p><button id="reset">Reset to defaults</button><div class="row" style="margin-top:8px"><button id="exportSettings" type="button">Export settings backup</button><button id="importSettings" type="button">Import settings backup</button></div><input id="settingsFile" type="file" accept="application/json,.json" hidden></details><button id="go">Start fight</button> <button id="sim">Simulate 1,000 fights</button><button id="openCmp">Compare scenarios</button><p id="res"></p><div id="arena"></div><dialog id="cmp"><button id="closeCmp">Close</button><h2>Compare scenarios</h2><div id="scen"></div><button id="addScen">Add scenario</button><label>Fights per scenario<select id="size"><option>100</option><option selected>1000</option><option>5000</option><option>10000</option></select></label><button id="run">Run comparison</button><div id="charts" aria-live="polite"></div></dialog><footer id="version">Fight Prototype v1.22.0</footer></main>
+<script id="logic">
+const OPTS={health:[10,8,6,4,2],weapon:['Sharp spear','Blunt spear','Steel Sword','No spear'],arrows:['No bow','3 arrows','6 arrows'],armour:['None','Hide armour'],shield:['No shield','Shield'],hunger:['Fed','Hungry'],pack:['Comfortable','Laden','Overloaded']};
+// h is how often a heavy attack is chosen (%). Every value here can be changed in Settings.
+const base={chip:1,quickOn:true,heavyOn:true,noRepeat:true,block:true,range:false,aim:false,reload:false};
+const KINDS={Thug:{...base,hp:4,quick:2,heavy:4,h:45},Archer:{...base,hp:2,quick:2,heavy:3,h:50,block:false,range:true,aim:true,reload:true},Leader:{...base,hp:6,quick:2,heavy:4,h:40,flee:50,gold:3},Shieldbearer:{hp:3},Bear:{...base,hp:12,quick:3,heavy:6,h:45}};
+const GROUPS={'1 bandit':['Thug'],'2 bandits':['Thug','Archer'],'2 thugs':['Thug','Thug'],'2 archers':['Archer','Archer'],'3 bandits':['Leader','Thug','Archer'],'2 thugs + 1 archer':['Thug','Thug','Archer'],'1 thug + 2 archers':['Thug','Archer','Archer'],Bear:['Bear']};
+// Tuning: chance a defence works.
+// Hidden critical chance, taken out of the full-hit odds.
+const CRIT=.1;
+// Damage as [weak or miss, hit, critical].
+function dmg(f,a,t){const w=a==='shoot'?'arrow':f.c.weapon==='Blunt spear'?'blunt':f.c.weapon==='Steel Sword'?'sword':'sharp';return['Weak','Hit','Crit'].map(k=>f.r[w+k]);}
+// The Archer must reload after a shot. Being off balance also uses up that turn.
+// An Archer's heavy attack is an aimed shot: one turn taking aim (any damage stops it), then it fires.
+function intent(e){const k=KINDS[e.kind];if(e.aiming){e.aiming=false;e.intent='heavy';e.needQuick=true;e.shot=true;e.open=false;return;}
+ const heavy=k.heavyOn&&!(k.noRepeat&&k.quickOn&&e.needQuick);
+ e.intent=e.open?'open':k.reload&&e.shot?'reload':heavy&&(!k.quickOn||Math.random()*100<k.h)?'heavy':k.quickOn?'quick':'wait';
+ if(k.aim&&e.intent==='heavy'){e.intent='aim';e.aiming=true;}
+ // A heavy must be followed by a quick before the next one. A broken aim does not count.
+ if(e.intent==='heavy')e.needQuick=true;else if(e.intent==='quick')e.needQuick=false;e.shot=e.intent==='heavy'||e.intent==='quick';e.open=false;}
+// Matching enemies get letters. A second Archer starts reloading, so the two take turns.
+// Opponents are a count of each troop, set with sliders.
+const TROOPS={leader:'Leader',thug:'Thug',archer:'Archer',shieldbearer:'Shieldbearer',bear:'Bear'};
+function makeFoes(c){return Object.entries(TROOPS).flatMap(([key,kind])=>{const n=+c[key]||0;return Array.from({length:n},(_,i)=>({kind,letter:n>1?' '+'ABCDEF'[i]:'',shot:kind==='Archer'&&i%2===1,hp:KINDS[kind].hp,max:KINDS[kind].hp}));});}
+function newFight(c){const r=JSON.parse(JSON.stringify(RULES)),max=c.hunger==='Hungry'?r.hungry:r.fed;const f={r,c,hp:+c.health,max,st:max,arrows:parseInt(c.arrows)||0,blood:false,over:'',history:[],turn:null,log:'Read their intent, then choose.',fx:[],foes:makeFoes(c)};f.far=f.foes.some(e=>KINDS[e.kind].range);f.foes.forEach(intent);cover(f);return f;}
+const alive=f=>f.foes.filter(e=>e.hp>0);
+// A Shieldbearer covers itself and one ally. It spends a turn exposed when that ally is gone.
+function cover(f){const rank=['Leader','Archer','Thug','Bear'],bearers=alive(f).filter(e=>e.kind==='Shieldbearer');
+ for(const b of bearers){const w=f.foes[b.ward];if(w&&w.hp){b.intent='cover';continue;}
+  if(w){b.ward=null;b.intent='moving';continue;}
+  const taken=bearers.map(x=>x.ward),next=alive(f).filter(e=>e.kind!=='Shieldbearer'&&!taken.includes(f.foes.indexOf(e))).sort((x,y)=>rank.indexOf(x.kind)-rank.indexOf(y.kind));
+  const pickAt=f.r.shieldRandom?Math.random()*next.length|0:0,ally=next[pickAt];
+  if(ally){b.ward=f.foes.indexOf(ally);b.atRange=ally.kind==='Archer';}b.intent='cover';}}
+const covered=(f,e)=>e.kind==='Shieldbearer'?e.intent!=='moving':alive(f).some(b=>b.kind==='Shieldbearer'&&b.intent!=='moving'&&f.foes[b.ward]===e);
+const penalty=f=>f.c.hunger==='Hungry'?.15:0;
+const odds=(f,a)=>a==='strike'?f.r.strikeChance/100-penalty(f):a==='shoot'?f.r.shootChance/100-penalty(f):fleeOdds(f);
+// Only standing, balanced enemies make it harder to get away.
+function fleeOdds(f){if(f.fleeFailed)return 1;const n=alive(f).filter(e=>e.intent!=='open').length,c=n?Math.min(100,Math.ceil(f.r.fleeOne*(f.r.fleeMult/100)**(n-1)/5-1e-9)*5):f.r.fleeClear;return Math.min(1,Math.max(0,c/100-penalty(f)-['Comfortable','Laden','Overloaded'].indexOf(f.c.pack)*.1));}
+// Adjustable values. To add one, put it here and give it a line in SETTINGS further down.
+const RULES={strike:2,dodge:1,guard:1,shoot:0,flee:1,close:1,power:3,regen:0,restGain:4,killGain:1,fed:6,hungry:4,powerOn:true,powerCrit:25,strikeChance:80,shootChance:75,guardChance:75,shieldChance:100,shieldUse:0,shieldHeavy:2,shieldMin:2,shieldChip:true,shieldRandom:false,dodgeChance:75,dodgeFailDamage:50,sharpWeak:1,sharpHit:2,sharpCrit:3,bluntWeak:0,bluntHit:1,bluntCrit:2,swordWeak:2,swordHit:3,swordCrit:4,quickDmg:2,heavyDmg:4,arrowWeak:0,arrowHit:2,arrowCrit:3,fleeClear:95,fleeOne:80,fleeMult:80,autoFlee:3,sureFlee:true};
+// Every enemy except the Bear reads its attack damage from the shared settings.
+const SHARED=['Thug','Archer','Leader'];
+for(const name of SHARED)for(const key of['quick','heavy'])Object.defineProperty(KINDS[name],key,{get:()=>RULES[key+'Dmg'],enumerable:true});
+const shielded=f=>f.c.shield==='Shield';
+function costOf(f,a){return a==='rest'||a==='pay'?0:(f.r[a]||0)+(a==='guard'&&shielded(f)?f.r.shieldUse:0);}
+// Archers start at range. One Close in move reaches all of them.
+const far=(f,e)=>f.far&&(KINDS[e.kind].range||e.atRange);
+function can(f,a,i){if(f.over||f.st<costOf(f,a))return false;const running=f.foes[i]?.chase===2;
+ if(running&&(a==='strike'||a==='power'))return false;if(!alive(f).length)return a==='rest'||(a==='shoot'&&running&&f.arrows>0);if(a==='power'&&!f.r.powerOn)return false;if((a==='strike'||a==='shoot')&&f.foes[i]?.hp&&covered(f,f.foes[i]))return false;if(a==='strike'||a==='power')return f.c.weapon!=='No spear'&&!(f.foes[i]&&far(f,f.foes[i]));if(a==='close')return f.c.weapon!=='No spear'&&alive(f).some(e=>far(f,e));if(a==='shoot')return f.arrows>0;if(a==='pay')return !+f.c.bear&&!f.blood;return true;}
+function damage(f,e,n){if(e.intent==='open')n*=2;e.hp=Math.max(0,e.hp-n);if(e.aiming){e.aiming=false;if(e.hp)f.turn.top.push(`${nm(e)}’s aim is broken.`);}f.fx.push([f.foes.indexOf(e),n]);f.blood=true;
+ if(!e.hp)f.st=Math.min(f.max,f.st+f.r.killGain);
+ if(!e.hp&&e.kind==='Leader')routed(f,e);}
+// A set share of the others flee, picked at random. Any fraction left over is rolled for one more.
+function routed(f,leader){const men=alive(f).filter(o=>o.kind!=='Bear'),share=men.length*KINDS.Leader.flee/100;let n=Math.floor(share)+(Math.random()<share%1?1:0);
+ // The dead Leader's shield guard always runs first, and counts toward the share.
+ const guard=KINDS.Leader.flee?men.findIndex(o=>o.kind==='Shieldbearer'&&f.foes[o.ward]===leader):-1;if(guard>=0)n=Math.max(1,n);
+ let next=guard;while(n-->0&&men.length){const[o]=men.splice(next>=0?next:Math.random()*men.length|0,1);next=-1;runAway(f,o);}}
+const nm=e=>e.kind+e.letter;
+function runAway(f,e){e.left=e.hp;e.hp=0;e.ran=true;e.chase=1;f.turn.top.push(`${nm(e)} flees.`);}
+const runners=f=>f.foes.filter(e=>e.chase===2);
+const ACT_NAMES={strike:'Strike',power:'Power strike',shoot:'Shoot',guard:'Guard',dodge:'Dodge',rest:'Catch breath',flee:'Flee',pay:'Pay them',close:'Close in'};
+function act(f,a,i){if(!can(f,a,i))return f;f.turn={act:a==='guard'&&shielded(f)?'Shield':ACT_NAMES[a],top:[],bottom:[],total:0};f.log='';resolve(f,a,i);
+ Object.assign(f.turn,{hp:f.hp,st:f.st,end:f.log});f.history.push(f.turn);return f;}
+function resolve(f,a,i){f.fx=[];f.st-=costOf(f,a);let t=f.foes[i];if(!t||(!t.hp&&t.chase!==2))t=alive(f)[0];const gone=runners(f);const top=f.turn.top;
+ if(a!=='flee')f.fleeFailed=false;
+ if(a==='pay'){f.over='paid';top.push('You hand over half your haul.');return;}
+ if(a==='flee'){if(Math.random()<odds(f,a)){f.over='fled';top.push('You get away.');return;}f.fleeFailed=f.r.sureFlee;top.push('You fail to break away.'+(f.r.sureFlee?' Flee next turn and you will get away.':''));}
+ if(a==='shoot'&&t.chase===2){f.arrows--;const hit=dmg(f,a,t)[Math.random()<odds(f,a)?1:0];
+  if(hit){t.chase=0;t.ran=false;t.left=0;f.fx.push([f.foes.indexOf(t),hit]);top.push(`You bring down ${nm(t)} as they run.`);}else top.push(`Your arrow misses ${nm(t)}.`);}
+ else if(a==='strike'||a==='power'||a==='shoot'){if(a==='shoot')f.arrows--;const r=Math.random(),tier=r<(a==='power'?f.r.powerCrit/100:CRIT)&&f.c.hunger!=='Hungry'?2:a==='power'||r<odds(f,a)?1:0,n=dmg(f,a,t)[tier],open=t.intent==='open';
+  const tags=n?[tier===0&&'weak',tier===2&&'critical',open&&'off balance, doubled'].filter(Boolean):['miss'];
+  top.push(`${open?n*2:n} damage inflicted on ${nm(t)}${tags.length?` (${tags.join(', ')})`:''}`);
+  if(n){damage(f,t,n);if(!t.hp)top.push(`${nm(t)} goes down.`);}}
+ if(a==='guard')top.push(shielded(f)?'You raise your shield.':'You guard.');
+ if(a==='dodge')top.push('You dodge.');
+ if(a==='close'){f.far=false;top.push('You run in on the archers, unable to defend.');}
+ if(a==='rest'){f.st=Math.min(f.max,f.st+f.r.restGain);top.push('You catch your breath.');}
+ if(alive(f).every(e=>e.kind==='Shieldbearer'))for(const e of alive(f))runAway(f,e);
+ let taken=0,chipped=false;
+ const line=(n,e,tag)=>f.turn.bottom.push(`${n} damage taken from ${nm(e)} (${tag})`);f.turn.hits=[];
+ for(const e of alive(f)){
+  const idle={open:'off balance',wait:'holding back',aim:e.aiming?'taking aim':'loses the shot',reload:'reloading',cover:'covering',moving:'moving'}[e.intent];
+  if(idle){line(0,e,idle);continue;}
+  let n=KINDS[e.kind][e.intent],how='';
+  if(a==='guard'&&shielded(f)){
+   if(e.intent==='heavy'&&f.st<f.r.shieldMin)how='too tired to hold the shield';
+   else if(e.intent==='heavy'){n=Math.ceil(n/2);const d=Math.min(f.st,f.r.shieldHeavy);f.st-=d;how=`shield halved it, ${d} stamina drained`;}
+   else if(Math.random()<f.r.shieldChance/100){n=f.r.shieldChip&&!chipped?KINDS[e.kind].chip||0:0;chipped=true;e.open=e.kind!=='Archer';how=e.open?'shield blocked, leaves them off balance':'shield blocked';}
+   else how='gets past your shield';}
+  else if(a==='guard'&&!KINDS[e.kind].block)how="can't be blocked";
+  else if(a==='guard'){if(e.intent==='heavy'){n=Math.ceil(n/2);how='half blocked';}
+   else if(Math.random()<f.r.guardChance/100){n=chipped?0:KINDS[e.kind].chip||0;chipped=true;e.open=true;how='blocked, leaves them off balance';}
+   else how='gets past your guard';}
+  if(a==='dodge'){if(e.intent!=='heavy')how='too quick to dodge';
+   else if(Math.random()<f.r.dodgeChance/100){n=0;const shot=KINDS[e.kind].aim;e.open=!shot;how=shot?'dodged':'dodged, leaves them off balance';}
+   else {n=Math.ceil(n*f.r.dodgeFailDamage/100);how='dodge failed';}}
+  const tags=[KINDS[e.kind].aim&&e.intent==='heavy'?'aimed shot':e.intent,how];
+  if(n&&f.c.armour==='Hide armour'&&n>1){n--;tags.push('armour stopped 1');}
+  taken+=n;f.turn.hits.push([n,nm(e),how]);line(n,e,tags.filter(Boolean).join(', '));}
+ f.turn.total=taken;
+ if(taken){f.hp=Math.max(0,f.hp-taken);f.blood=true;f.fx.push(['me',taken]);}
+ for(const e of gone)e.chase=0;for(const e of f.foes)if(e.chase===1)e.chase=2;
+ if(!f.hp)f.over='lost';else if(!alive(f).length&&!(f.arrows&&runners(f).length)){f.over='won';for(const e of runners(f))e.chase=0;f.log=reward(f);}else{f.st=Math.min(f.max,f.st+f.r.regen);alive(f).filter(e=>e.kind!=='Shieldbearer').forEach(intent);cover(f);}}
+function reward(f){const out=[],men=f.foes.filter(e=>e.kind!=='Bear'),bears=f.foes.length-men.length;
+ if(bears)out.push(`You take ${bears===1?'the bear pelt':bears+' bear pelts'}.`);
+ if(men.length){const gold=men.filter(e=>!e.ran).reduce((n,e)=>n+(KINDS[e.kind].gold??1),0),loot=['3 arrows','2 cord','2 salt','a spear','nothing extra'];out.push(`You win ${gold} gold and ${loot[Math.random()*loot.length|0]}.`);}
+ return out.join(' ');}
+function auto(f){let[a,i]=plan(f);const t=f.foes[i];
+ if(a==='strike'&&can(f,'power',i)&&(t.hp<=dmg(f,'strike',t)[1]*(t.intent==='open'?2:1)||f.st>=costOf(f,'power')+2))a='power';
+ return can(f,a,i)?[a,i]:['rest',0];}
+const usePower=f=>f.r.powerOn&&f.c.weapon!=='No spear';
+// Who to go after: an exposed Shieldbearer, then anyone unshielded, then the quicker kill behind the shield.
+function target(f){const all=f.foes.map((e,i)=>i).filter(i=>f.foes[i].hp),F=i=>f.foes[i];
+ let pool=all.filter(i=>!far(f,F(i))||(!covered(f,F(i))&&f.arrows>0));if(!pool.length)pool=all;
+ const low=a=>[...a].sort((x,y)=>F(x).hp-F(y).hp)[0],moving=pool.find(i=>F(i).intent==='moving');if(moving!==undefined)return moving;
+ const free=pool.filter(i=>!covered(f,F(i)));if(free.length)return free.find(i=>F(i).intent==='open')??low(free);
+ const hits=i=>Math.ceil(F(i).hp/Math.max(1,dmg(f,'power',F(i))[1])),bearer=low(pool.filter(i=>F(i).kind==='Shieldbearer')),ally=low(pool.filter(i=>F(i).kind!=='Shieldbearer'));
+ return ally!==undefined&&(bearer===undefined||hits(ally)<=hits(bearer))?ally:bearer??low(pool);}
+function plan(f){const run=f.foes.findIndex(e=>e.chase===2);
+ if(run>=0&&!alive(f).some(e=>e.intent==='quick'||e.intent==='heavy')&&can(f,'shoot',run))return['shoot',run];
+ if(!alive(f).length)return['rest',0];
+ if(f.hp<=f.r.autoFlee&&can(f,'flee')&&odds(f,'flee')>=.5)return['flee',0];
+ const es=alive(f),others=es.filter(e=>e.kind!=='Archer'),sum=k=>es.filter(e=>e.intent===k&&!(k==='quick'&&!KINDS[e.kind].block&&!shielded(f))).reduce((n,e)=>n+KINDS[e.kind][k],0),q=sum('quick'),h=sum('heavy');
+ if((f.c.weapon==='No spear'&&!f.arrows)||(!usePower(f)&&es.every(e=>covered(f,e))))return[can(f,'flee')?'flee':'guard',0];
+ const attack=i=>{const e=f.foes[i],a=(covered(f,e)?['power']:['strike','shoot']).find(a=>can(f,a,i));return a?[a,i]:far(f,e)&&can(f,'close')?['close',0]:null;};
+ if(!f.arrows&&can(f,'close')&&others.every(e=>e.intent==='open'))return['close',0];
+ const aim=f.foes.findIndex(e=>e.hp&&e.intent==='aim');if(aim>=0){const a=attack(aim);if(a&&a[0]!=='close'&&dmg(f,a[0],f.foes[aim])[1]>=f.foes[aim].hp)return a;}
+ // Too tired to hold the shield against a heavy: dodge it, or rest if nothing else is coming.
+ const hold=!shielded(f)||f.st-costOf(f,'guard')>=f.r.shieldMin;
+ if(h&&!hold){if(can(f,'dodge'))return['dodge',0];if(!q)return['rest',0];}
+ const open=f.foes.findIndex(e=>e.hp&&e.intent==='open');
+ if(open>=0&&(q+h<=2||f.st>=3)){const a=attack(open);if(a)return a;}
+ if(h>q&&can(f,'dodge'))return['dodge',0];
+ if(q)return['guard',0];
+ return attack(target(f))||[h&&hold&&can(f,'guard')?'guard':'rest',0];}
+function simulate(c,n=1000){let win=0,fled=0,lost=0,stuck=0,hp=0;for(let i=0;i<n;i++){const f=newFight(c);for(let r=0;r<80&&!f.over;r++)act(f,...auto(f));if(f.over==='won'){win++;hp+=f.c.health-f.hp}else if(f.over==='fled')fled++;else if(f.over==='lost')lost++;else stuck++;}return{win:win/n,fled:fled/n,lost:lost/n,stuck:stuck/n,cost:win?hp/win:0};}
+</script>
+<script>
+const $=id=>document.getElementById(id),conf={};let F,sel=0;
+// Saved choices live in this browser. Storage can be blocked, so failures are caught.
+const DEFAULTS={weapon:'Steel Sword',arrows:'3 arrows',armour:'Hide armour'};
+const STORE='deadReckoningFight';let saved={};try{saved=JSON.parse(localStorage.getItem(STORE))||{};}catch{}
+const save=(k,v)=>{saved[k]=v;try{localStorage.setItem(STORE,JSON.stringify(saved));$('saveNote').textContent='Settings saved automatically in this browser. Export a backup to move them to another browser or device.';}catch{$('saveNote').textContent='Browser storage is unavailable here. Export a settings backup to keep your changes.';}};
+// Older saves stored a preset name, so turn that into counts.
+const preset=GROUPS[saved.foes]||GROUPS['3 bandits'];
+const ready=()=>{const none=!Object.keys(TROOPS).some(k=>conf[k]);$('go').disabled=$('sim').disabled=none;$('res').textContent=none?'Add at least one opponent.':'';};
+for(const[key,kind]of Object.entries(TROOPS)){const max=kind==='Bear'?3:6;conf[key]=Math.min(max,Math.max(0,Math.round(+(saved[key]??preset.filter(x=>x===kind).length))||0));
+ const l=document.createElement('label'),n=document.createElement('b'),r=document.createElement('input');r.type='range';r.min=0;r.max=max;r.value=conf[key];r.style.width='100%';n.textContent=conf[key];
+ r.oninput=()=>{n.textContent=conf[key]=+r.value;save(key,conf[key]);ready();};l.append(kind+'s: ',n,r);$('set').append(l);}
+ready();
+for(const[k,v]of Object.entries(OPTS)){conf[k]=v.find(o=>String(o)===String(saved[k]))??DEFAULTS[k]??v[0];const l=document.createElement('label');l.textContent={health:'Health',weapon:'Weapon',arrows:'Bow',armour:'Armour',shield:'Shield',hunger:'Hunger',pack:'Pack'}[k];const s=document.createElement('select');v.forEach(o=>s.add(new Option(o)));s.value=conf[k];s.onchange=()=>save(k,conf[k]=s.value);l.append(s);$('set').append(l);}
+const bar=(v,m,cls='')=>`<div class="bar ${cls}"><i style="width:${v/m*100}%"></i></div>`,pct=x=>Math.round(x*100)+'%';
+const SAY={quick:'Quick attack',heavy:'Winding up a heavy blow',open:'Off balance: double damage',reload:'Reloading: no attack',cover:'Shield raised',moving:'Moving: exposed to any attack',wait:'Holding back: no attack',aim:'Taking aim: hit them to stop the shot'};
+const cost=(f,a)=>costOf(f,a)?costOf(f,a)+' stamina':'free';
+const ACTS={strike:['Strike',f=>`${pct(odds(f,'strike'))+' full hit'} · ${cost(f,'strike')}`],power:['Power strike',f=>`Sure hit, more criticals · ${cost(f,'power')}`],shoot:['Shoot',f=>`${pct(odds(f,'shoot'))} full hit · ${cost(f,'shoot')} · ${f.arrows} arrows`],guard:['Guard',f=>shielded(f)?`${f.r.shieldChance}% blocks quick attacks and arrows; halves heavy blows (drains ${f.r.shieldHeavy}, needs ${f.r.shieldMin} after cost) · ${cost(f,'guard')}`:`${f.r.guardChance}% blocks quick attacks; halves heavy blows · ${cost(f,'guard')}`],dodge:['Dodge',f=>`${f.r.dodgeChance}% avoids heavy · ${cost(f,'dodge')}`],rest:['Catch breath',f=>`+${f.r.restGain} stamina, no defence`],flee:['Flee',f=>`${pct(odds(f,'flee'))} · ${cost(f,'flee')}`],pay:['Pay them',()=>'Half your haul, before blood'],close:['Close in',f=>`Reach all archers · ${cost(f,'close')} · no defence`]};
+const RESULT={won:'Victory',lost:'Defeated',fled:'Escaped',paid:'Paid off'};
+const lines=a=>a.map(x=>`<div>${x}</div>`).join('');
+const turnHTML=t=>`${lines(t.top)}<hr>${lines(t.bottom)}<b>Total damage taken: ${t.total}</b>`;
+function report(f){const result=f.over?`<p><b>${RESULT[f.over]}.</b> ${f.log}</p>`:'';
+ const setup=Object.entries(f.c).map(([k,v])=>`${k[0].toUpperCase()+k.slice(1)}: ${v}`);
+ return `${result}<div class="card" aria-live="polite">${f.turn?turnHTML(f.turn):f.log}</div>`+
+ (f.over?`<details class="card"><summary>Fight log (${f.history.length} ${f.history.length===1?'turn':'turns'})</summary><h2>Starting setup</h2>${lines(setup)}${f.history.map((t,i)=>`<h2>Turn ${i+1}: ${t.act}</h2>${turnHTML(t)}<div class="after">After: ${t.hp} health, ${t.st} stamina</div>`).join('')}${result}</details>`:'');}
+// The gear panel: what the character holds and wears. An empty slot is dashed.
+const ICONS={spear:'M5 27 21 11M19 7l9-3-3 9-4-2z',blunt:'M5 27 21 11M20 8l4-2 2 2-2 4-4-1z',sword:'M12 20 26 6V4h-2L10 18M7 17l8 8M11 21l-6 6',fist:'M9 15V9h4v5-7h4v7-6h4v7-4h3v9c0 5-3 8-8 8s-8-4-10-10l3-2z',shield:'M16 4 27 8v8c0 7-5 10-11 12C10 26 5 23 5 16V8z',armour:'M11 5 5 9l3 6 2-1v13h12V14l2 1 3-6-6-4c-2 4-8 4-10 0z',bow:'M9 3c18 5 18 21 0 26M9 3v26M4 16h18M18 12l4 4-4 4'};
+function gear(f){const c=f.c,w=c.weapon,armed=w!=='No spear',bow=c.arrows!=='No bow',sh=c.shield==='Shield',ar=c.armour!=='None';
+ const slot=(where,name,icon,on)=>`<div class="${on?'':'none'}"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="${ICONS[icon]}"/></svg><small>${where}</small><span>${name}</span></div>`;
+ return `<div id="gear" aria-label="Your gear">`+slot('In hand',armed?w:'Unarmed',!armed?'fist':w==='Steel Sword'?'sword':w==='Blunt spear'?'blunt':'spear',armed)+slot('Off hand',sh?'Shield':'No shield','shield',sh)+slot('Worn',ar?c.armour:'No armour','armour',ar)+slot('On back',bow?`Bow · ${f.arrows} arrow${f.arrows===1?'':'s'}`:'No bow','bow',bow)+`</div>`;}
+const BODY='<circle class="fill" cx="24" cy="14" r="8"/><path class="fill" d="M10 46c0-27 28-27 28 0z"/>';
+const EMBLEM={Leader:'<path d="M16 8l1-7 4 4 3-5 3 5 4-4 1 7M43 12v34"/>',Archer:'<path d="M39 8c11 8 11 26 0 34V8"/>',Thug:'<path d="M38 44l5-22"/><circle cx="43" cy="18" r="5"/>',Shieldbearer:'<path class="fill" d="M11 20h26v15c-3 9-9 12-13 13-4-1-10-4-13-13z"/>',Bear:'<path d="M17 9a4 4 0 1 1 3-4M31 9a4 4 0 1 0-3-4M5 46l4-9M43 46l-4-9"/>'};
+function hero(f){const c=f.c,w=c.weapon,hide=c.armour!=='None',skin=hide?'#8a6a46':'#7d8a80';
+ const blade=w==='Steel Sword'?'<path d="M163 100L196 14l8-11v14l-30 88z" fill="#b8c4bd"/><path d="M154 97l30 11M168 106l-4 14"/>':w==='No spear'?'':`<path d="M160 138L198 24" stroke="#a88458" stroke-width="5"/><path d="${w==='Blunt spear'?'M193 24l2-17 10 2-1 17z':'M191 26L204 2l3 27z'}" fill="#b8c4bd"/>`;
+ const bow=c.arrows==='No bow'?'':'<path d="M42 60C108 78 134 122 128 182M42 60l86 122" stroke="#d9a441"/><path d="M80 92l24 66 18-7-24-66z" fill="#465a66"/>'+Array.from({length:Math.min(f.arrows,6)},(_,i)=>`<path d="M${81+i*4} ${90-i}l-6-26" stroke="#d9a441"/>`).join('');
+ const shield=c.shield==='Shield'?'<circle cx="46" cy="134" r="26" fill="#6b533a"/><circle cx="46" cy="134" r="7"/>':'<circle cx="46" cy="134" r="20" stroke="var(--soft)" stroke-dasharray="4 5"/>';
+ return `<svg viewBox="0 0 210 186" role="img" aria-label="You: ${w==='No spear'?'unarmed':w}, ${hide?c.armour:'no armour'}, ${c.shield}, ${c.arrows}"><path d="M62 74C82 60 126 60 146 74l-10 62 4 48H68l4-48z" fill="${skin}"/>${hide?'<path d="M104 68v22M72 136h64M80 100l8 8M122 118l8 8"/>':''}<path d="M62 76C40 88 34 130 38 172l16 2c2-30 8-52 20-66" fill="${skin}"/><path d="M88 62v-12h28v14z" fill="#a9785c"/><circle cx="104" cy="38" r="23" fill="#4a382b"/><path d="M120 24q10 8 9 20l5 4-7 4q-2 9-11 11" fill="#a9785c"/>${bow}${shield}<path d="M146 76c24 12 34 38 32 58l-22-22-18-28" fill="${skin}"/>${blade}<circle cx="169" cy="112" r="9" fill="#a9785c"/></svg>`;}
+function army(f,intentText,status){const member=(i,guard)=>{const e=f.foes[i],run=e.chase===2,hp=run?e.left:e.hp,st='';
+  return `<div class="foe ${guard?'guard':''} ${i===sel&&!f.over?'sel':''} ${e.hp||run?'':'dead'}" data-i="${i}" role="button" tabindex="0"><svg viewBox="0 0 50 50" aria-hidden="true">${BODY}${EMBLEM[e.kind]}</svg><div><b>${e.kind==='Shieldbearer'?'Shield'+e.letter:nm(e)}</b> ${hp}/${e.max}</div>${bar(hp,e.max,run?'run':'')}<div class="intent">${intentText(e)}</div>${st}</div>`;};
+ const units=[],used=new Set();f.foes.forEach((b,i)=>{const w=f.foes[b.ward];if(b.kind==='Shieldbearer'&&b.hp&&b.intent!=='moving'&&w&&w.hp&&!used.has(b.ward)){used.add(i);used.add(b.ward);units.push({far:far(f,w),html:member(b.ward)+member(i,true)});}});
+ f.foes.forEach((e,i)=>{if(!used.has(i))units.push({far:far(f,e),html:member(i)});});
+ const rank=(name,list)=>list.length?`<div class="rank"><div class="rankName">${name}</div>${list.map(u=>`<div class="tile">${u.html}</div>`).join('')}</div>`:'';
+ return rank('At range',units.filter(u=>u.far))+rank('In reach',units.filter(u=>!u.far));}
+let pick='';
+// Why a move is unavailable: [label on the button, sentence for the preview].
+function why(f,a,i){const t=f.foes[i];if(f.st<costOf(f,a))return['Low ST','Not enough stamina.'];
+ if(a==='shoot'&&!f.arrows)return['No arrows','You have no arrows.'];
+ if((a==='strike'||a==='power'||a==='close')&&f.c.weapon==='No spear')return['Unarmed','You need a weapon.'];
+ if((a==='strike'||a==='power')&&t?.chase===2)return['Fleeing','You cannot reach a fleeing enemy.'];
+ if((a==='strike'||a==='shoot')&&t?.hp&&covered(f,t))return['Shielded',nm(t)+' is shielded.'];
+ if((a==='strike'||a==='power')&&t&&far(f,t))return['At range',nm(t)+' is at range. Close in first.'];
+ if(a==='close')return['No need','No one is at range.'];return['Unavailable','Not available now.'];}
+let shown=false;
+const shortTag=h=>/dodge failed/.test(h)?'dodge failed':/too quick/.test(h)?"can't dodge":/dodged/.test(h)?'dodged':/halve|half/.test(h)?'halved':/gets past|too tired/.test(h)?'got through':/can't be/.test(h)?"can't block":/blocked/.test(h)?'blocked':'';
+function result(f){const t=f.turn,hits=(t.hits||[]).map(([n,who,how])=>[n,who,shortTag(how),how]);let top=t.top;
+ const def=['Guard','Shield','Dodge'].includes(t.act);
+ if(def){const count={};for(const h of hits)if(h[2])count[h[2]]=(count[h[2]]||0)+1;
+  const drained=hits.reduce((n,h)=>n+(+(h[3].match(/(\d+) stamina drained/)||[0,0])[1]),0);
+  top=[`${t.act}: ${['blocked','halved','dodged','got through','dodge failed',"can't block","can't dodge"].filter(k=>count[k]).map(k=>(k==='got through'?'failed':k)+' '+count[k]).join(', ')||'no attacks came'}`,...t.top.slice(1),...(drained?[`Shield drained ${drained} stamina.`]:[])];}
+ const over=f.over?`<div><b>${RESULT[f.over]}.</b> ${f.log}</div>`:'';
+ const damage=f.over==='fled'||f.over==='paid'?'':`<hr><b>Damage taken: ${t.total}</b>${lines(hits.map(([n,who,tag])=>`${n} from ${who}${tag?' ('+tag+(tag==='blocked'&&n?', chip damage':'')+')':''}`))}`;
+ return `<div class="panel"><div class="log" aria-live="polite">${over}<b>${lines(top)}</b>${damage}<details><summary>Details</summary>${f.over?report(f):turnHTML(t)}</details></div>${f.over?'':'<button id="next">Continue</button>'}</div>`;}
+function moves(f){if(f.over||(shown&&f.turn))return result(f);const name=a=>a==='guard'&&shielded(f)?'Shield':ACTS[a][0];
+ const row=(cls,list)=>`<div class="moves ${cls}">${list.filter(a=>a!=='power'||f.r.powerOn).map(a=>{const ok=can(f,a,sel),c=costOf(f,a);return `<button data-a="${a}" class="${ok?'':'off'}" aria-pressed="${pick===a}">${name(a)}<small>${ok?(c?c+' ST':'Free'):why(f,a,sel)[0]}</small></button>`}).join('')}</div>`;
+ const t=f.foes[sel],ok=pick&&can(f,pick,sel),aimed=['strike','power','shoot'].includes(pick)&&t;
+ const info=!pick?'<div>Read their intent, then choose a move.</div>':`<div><b>${name(pick)}${aimed?' → '+nm(t):''}</b><br>${ok?ACTS[pick][1](f):why(f,pick,sel)[1]}</div>`;
+ return `<div class="panel"><div class="preview" aria-live="polite">${info}${ok?'<button id="confirm">Confirm</button>':!pick&&f.turn?'<button id="last" class="quiet">Last turn</button>':''}</div>${row('',['strike','power','shoot'])}${row('block',['guard','dodge'])}${row('able',['rest','close','flee'])}</div>`;}
+function draw(){const f=F;const scroll=$('arena').dataset.y|0;const up=e=>e&&(e.hp>0||e.chase===2);if(!up(f.foes[sel])){sel=f.foes.findIndex(e=>e.hp>0);if(sel<0)sel=f.foes.findIndex(up);}
+ const top=$('foes')?.scrollTop||0;
+ const SHORT={quick:'Quick',heavy:'Heavy',open:'Off balance: double damage',reload:'Reloading',wait:'Holding back',aim:'Aiming',moving:'Moving: exposed'};
+ const intentText=e=>{if(e.chase===2)return f.arrows?'Fleeing: shoot now':'Fleeing';if(!e.hp)return e.ran?'Fled':'Down';if(e.intent==='cover')return f.foes[e.ward]?.hp?'Guarding':'Shield raised';
+  if(e.intent!=='quick'&&e.intent!=='heavy')return SHORT[e.intent];return `${KINDS[e.kind].aim&&e.intent==='heavy'?'Aimed shot':SHORT[e.intent]} ${KINDS[e.kind][e.intent]}`;};
+ const status=e=>e.hp?[covered(f,e)&&'Shielded',far(f,e)&&'range'].filter(Boolean).join(' · '):'';
+ const meter=(label,v,m,cls='')=>`<div class="line"><b>${label}</b>${bar(v,m,cls)}<span>${v}/${m}</span></div>`;
+ $('arena').innerHTML='<div class="top"><button id="back">Back to setup</button><button id="restart">Restart fight</button></div><div id="foes" class="army">'+army(f,intentText,status)+
+ `</div><div class="clash">vs</div><div id="hero">${hero(f)}${gear(f)}</div><div class="card" id="me">${meter('HP',f.hp,10)}${meter('ST',f.st,f.max,'st')}</div>${moves(f)}`;
+ for(const[who,n]of f.fx){const el=who==='me'?$('me'):$('foes').querySelector(`[data-i="${who}"]`);el.classList.add('hit');el.insertAdjacentHTML('beforeend',`<span class="pop">−${n}</span>`);}f.fx=[];$('foes').scrollTop=top;
+ $('back').onclick=()=>{$('arena').className='';$('arena').innerHTML='';};
+ $('restart').onclick=()=>{F=newFight(F.c);sel=0;pick='';shown=false;$('arena').innerHTML='';draw();};
+ $('arena').querySelectorAll('.foe').forEach(el=>el.onclick=el.onkeydown=ev=>{if(ev.key&&ev.key!=='Enter')return;sel=+el.dataset.i;draw();});
+ $('arena').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{pick=b.dataset.a;draw();$('arena').querySelector(`[data-a="${pick}"]`)?.focus({preventScroll:true});});
+ const go=$('confirm');if(go)go.onclick=()=>{const a=pick;pick='';shown=true;act(F,a,sel);draw();};const next=$('next');if(next)next.onclick=()=>{shown=false;draw();};const last=$('last');if(last)last.onclick=()=>{shown=true;draw();};$('arena').scrollTop=scroll;$('arena').onscroll=()=>$('arena').dataset.y=$('arena').scrollTop;}
+// One line per setting: [heading, label, object, key]. A true/false value becomes a tick box.
+const SETTINGS=[
+ ...[['strike','Strike cost'],['dodge','Dodge cost'],['guard','Guard cost'],['shoot','Shoot cost'],['flee','Flee cost'],['close','Close in cost'],['regen','Recovery per turn'],['restGain','Catch breath gain'],['killGain','Gain per kill'],['fed','Maximum, fed'],['hungry','Maximum, hungry']].map(([k,l])=>['Stamina',l,RULES,k]),
+ ...[['strikeChance','Strike success chance %'],['shootChance','Shoot success chance %'],['guardChance','Guard success chance %'],['shieldChance','Shield block chance %'],['dodgeChance','Dodge success chance %'],['dodgeFailDamage','Damage on failed dodge %']].map(([k,l])=>['Move success',l,RULES,k]),
+ ['Shield','Extra stamina to guard with shield',RULES,'shieldUse'],['Shield','Stamina drained per heavy blocked',RULES,'shieldHeavy'],['Shield','Minimum stamina to block a heavy',RULES,'shieldMin'],['Shield','Blocked quick attacks do chip damage',RULES,'shieldChip'],
+ ['Shieldbearer','Covers a random ally',RULES,'shieldRandom'],
+ ...[['sharp','Sharp spear'],['blunt','Blunt spear'],['sword','Steel Sword'],['arrow','Arrow']].flatMap(([w,name])=>[['Weak','weak or miss'],['Hit','hit'],['Crit','critical']].map(([k,l])=>[`${name} damage`,`${name}, ${l}`,RULES,w+k])),
+ ['Enemy damage','Quick damage',RULES,'quickDmg'],['Enemy damage','Heavy damage',RULES,'heavyDmg'],
+ ['Fleeing','Guaranteed on the turn after a failed attempt',RULES,'sureFlee'],['Fleeing','Chance, no balanced enemies %',RULES,'fleeClear'],['Fleeing','Chance, one balanced enemy %',RULES,'fleeOne'],['Fleeing','Multiplier per extra balanced enemy %',RULES,'fleeMult'],['Fleeing','Auto-player flees at health',RULES,'autoFlee'],
+ ['Power strike','Enabled',RULES,'powerOn'],['Power strike','Stamina cost',RULES,'power'],['Power strike','Critical chance %',RULES,'powerCrit'],
+ ...Object.entries(KINDS).flatMap(([name,k])=>[['hp','Health'],['quickOn','Quick attack on'],['quick','Quick damage'],['heavyOn','Heavy attack on'],['heavy','Heavy damage'],['h','Heavy frequency %'],['noRepeat','Quick attack needed between heavies'],['block','Quick and heavy can be guarded'],['chip','Damage through a guard'],['range','Starts at range'],['aim','Aims before heavy'],['reload','Reloads after attacking'],['flee','Allies flee on death %'],['gold','Gold for killing']].filter(([key])=>key in k).map(([key,l])=>[name,l,k,key]))];
+const grids={},mirrors=[];
+// Settings saved by earlier versions used other names.
+const oldId=(head,label,key)=>key==='quickDmg'||key==='heavyDmg'?'Thug|'+label:head.endsWith(' damage')&&head!=='Enemy damage'?'Player damage|'+label:'';
+for(const[head,label,obj,key]of SETTINGS){const id=head+'|'+label;const shared=SHARED.includes(head)&&(key==='quick'||key==='heavy');const was=saved[id]??saved[oldId(head,label,key)]??(key==='noRepeat'?saved[head+'|No heavy twice in a row']:undefined)??saved['Enemies|'+head+' '+label.toLowerCase()];if(!shared&&typeof was===typeof obj[key])obj[key]=was;if(!grids[head]){const d=document.createElement('details'),h=document.createElement('summary'),g=document.createElement('div');h.innerHTML=`<b>${head}</b>`;h.style.padding='8px 0';g.className='set';d.append(h,g);$('rules').append(d);grids[head]=g;}
+ const l=document.createElement('label'),i=document.createElement('input'),tick=typeof obj[key]==='boolean';l.textContent=label+' ';i.type=tick?'checkbox':'number';
+ if(tick)i.checked=obj[key];else{i.min=key==='hp'?1:0;if(key.endsWith('Chance'))i.max=100;i.value=obj[key];i.style.cssText='width:100%;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px';}
+ i.onchange=()=>{if(tick)obj[key]=i.checked;else i.value=obj[key]=Math.min(i.max===100?100:Infinity,Math.max(+i.min,Math.round(+i.value||0)));save(id,obj[key]);mirrors.forEach(m=>m());};if(shared){i.disabled=true;i.style.opacity=.6;l.append(' (set in Enemy damage)');mirrors.push(()=>i.value=obj[key]);}l.append(i);grids[head].append(l);}
+$('reset').onclick=()=>{try{localStorage.removeItem(STORE);}catch{}location.reload();};
+ $('exportSettings').onclick=()=>{const data=JSON.stringify({app:'Dead Reckoning',format:1,settings:saved},null,2),blob=new Blob([data],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='dead-reckoning-settings-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);$('saveNote').textContent='Settings backup exported.';};
+ $('importSettings').onclick=()=>$('settingsFile').click();
+ $('settingsFile').onchange=()=>{const file=$('settingsFile').files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const parsed=JSON.parse(reader.result),incoming=parsed.settings??parsed;if(!incoming||typeof incoming!=='object'||Array.isArray(incoming))throw Error('Invalid settings file');const allowed=new Set([...Object.keys(OPTS),...Object.keys(TROOPS),'foes',...SETTINGS.flatMap(([head,label,,key])=>[head+'|'+label,oldId(head,label,key)])]),clean={};for(const key of allowed)if(Object.prototype.hasOwnProperty.call(incoming,key))clean[key]=incoming[key];localStorage.setItem(STORE,JSON.stringify(clean));location.reload();}catch{$('saveNote').textContent='Could not import that file. Choose a valid Dead Reckoning settings backup.';}};reader.readAsText(file);};
+$('go').onclick=()=>{F=newFight({...conf});sel=0;pick='';shown=false;$('arena').dataset.y=0;$('arena').innerHTML='';$('arena').className='on';draw();};
+$('sim').onclick=()=>{const r=simulate({...conf});$('res').textContent=`Simple auto-player: won ${pct(r.win)}, fled ${pct(r.fled)}, died ${pct(r.lost)}, unfinished ${pct(r.stuck)}. A win costs ${r.cost.toFixed(1)} health.`;};
+// Comparison window. Scenarios last until the page is reloaded and never change saved settings.
+let scen=[];
+const NAMES={health:'Health',weapon:'Weapon',arrows:'Bow',armour:'Armour',shield:'Shield',hunger:'Hunger',pack:'Pack'};
+const RULE_LIST=SETTINGS.filter(([head,,,key])=>!(SHARED.includes(head)&&(key==='quick'||key==='heavy')));
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e;};
+const choose=(opts,value,fn)=>{const s=el('select');opts.forEach(([v,t])=>s.add(new Option(t,v)));s.value=value;s.onchange=()=>fn(s.value);return s;};
+const num=(value,min,max,fn)=>{const i=el('input',{type:'number',min,value});i.onchange=()=>fn(i.value=Math.min(max,Math.max(min,Math.round(+i.value||0))));return i;};
+const change=()=>$('charts').replaceChildren();
+function render(){change();$('addScen').disabled=scen.length>=6;
+ $('scen').replaceChildren(...scen.map((x,n)=>{const set=fn=>v=>{fn(v);change();};
+  const name=el('input',{value:x.name,ariaLabel:'Scenario name'});name.oninput=()=>set(v=>x.name=v)(name.value);
+  const grid=el('div',{className:'set'},...Object.entries(TROOPS).map(([k,kind])=>el('label',{},kind+'s',num(x.c[k],0,k==='bear'?3:6,set(v=>x.c[k]=v)))),...Object.entries(OPTS).map(([k,v])=>el('label',{},NAMES[k],choose(v.map(o=>[o,o]),x.c[k],set(o=>x.c[k]=o)))));
+  const setup=el('details',{open:!!x.open},el('summary',{},'Setup'),grid);setup.ontoggle=()=>x.open=setup.open;
+  const rules=x.rules.map((rule,j)=>{const[,,obj,key]=RULE_LIST[rule[0]];
+   const which=choose(RULE_LIST.map(([h,l],k)=>[k,h+': '+l]),rule[0],k=>{const[,,o,key]=RULE_LIST[k];x.rules[j]=[+k,o[key]];render();});
+   let input;if(typeof obj[key]==='boolean'){input=el('input',{type:'checkbox',checked:rule[1]});input.onchange=()=>set(v=>rule[1]=v)(input.checked);}else input=num(rule[1],key==='hp'?1:0,key.endsWith('Chance')?100:999,set(v=>rule[1]=v));
+   return el('div',{className:'card'},which,input,el('button',{textContent:'Remove change',onclick:()=>{x.rules.splice(j,1);render();}}));});
+  const first=RULE_LIST.findIndex(a=>a[3]==='shieldChance');
+  return el('div',{className:'card'},name,setup,...rules,el('div',{className:'row'},
+   el('button',{textContent:'Add rule change',onclick:()=>{const[,,o,k]=RULE_LIST[first];x.rules.push([first,o[k]]);render();}}),
+   el('button',{textContent:'Duplicate',disabled:scen.length>=6,onclick:()=>{scen.splice(n+1,0,{...JSON.parse(JSON.stringify(x)),name:x.name+' copy'});render();}}),
+   el('button',{textContent:'Remove',disabled:scen.length<2,onclick:()=>{scen.splice(n,1);render();}})));}));}
+function withRules(rules,fn){const old=[];try{for(const[i,v]of rules){const[,,o,k]=RULE_LIST[i];old.unshift([o,k,o[k]]);o[k]=v;}return fn();}finally{for(const[o,k,v]of old)o[k]=v;}}
+$('openCmp').onclick=()=>{if(!scen.length)scen=[{name:'Scenario 1',c:{...conf},rules:[],open:true}];render();$('cmp').showModal();};
+$('closeCmp').onclick=()=>$('cmp').close();
+$('addScen').onclick=()=>{scen.push({name:'Scenario '+(scen.length+1),c:{...conf},rules:[],open:true});render();};
+$('run').onclick=async()=>{const n=+$('size').value,out=[];$('run').disabled=true;$('cmp').inert=true;$('charts').textContent='Running…';
+ try{for(const x of scen){await new Promise(done=>setTimeout(done,20));
+   out.push({x,r:Object.keys(TROOPS).some(k=>x.c[k])?withRules(x.rules,()=>simulate(x.c,n)):null});}
+  const head=x=>[el('b',{},x.name),...x.rules.map(([i,v])=>el('div',{className:'after'},`${RULE_LIST[i][0]}: ${RULE_LIST[i][1]} = ${v}`))];
+  const KEYS=[['won','win','Won'],['fled','fled','Fled'],['lost','lost','Died'],['stuck','stuck','Unfinished']],most=Math.max(1,...out.map(o=>o.r?.cost||0));
+  const bar=(cls,w)=>{const i=el('i',{className:cls});i.style.width=w*100+'%';return i;};
+  $('charts').replaceChildren(el('h2',{},'Outcomes'),el('div',{},...KEYS.map(([c,,t])=>el('span',{},el('i',{className:'key '+c}),t))),
+   ...out.map(({x,r})=>el('div',{className:'card'},...head(x),...(r?[el('div',{className:'stack'},...KEYS.map(([c,k])=>bar(c,r[k]))),el('div',{},KEYS.map(([,k,t])=>`${t} ${pct(r[k])}`).join(' · '))]:[el('div',{},'No opponents')]))),
+   el('h2',{},'Health lost per win'),
+   ...out.map(({x,r})=>el('div',{className:'card'},el('b',{},x.name),...(r&&r.win?[el('div',{className:'stack'},bar('lost',r.cost/most)),el('div',{},r.cost.toFixed(1))]:[el('div',{},'No wins')]))));
+ }finally{$('run').disabled=false;$('cmp').inert=false;}};
+</script>
